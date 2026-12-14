@@ -63,6 +63,7 @@
         "status": { "type": "string", "enum": ["pending", "paid", "confirmed", "cancelled", "refunded"], "maxLength": 20 },
         "specialRequests": { "type": "string", "maxLength": 500 },
         "adminNotes": { "type": "string", "maxLength": 500 },
+        "whatsappContacted": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

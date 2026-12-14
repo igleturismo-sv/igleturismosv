@@ -36,6 +36,8 @@ import {
 import {
   addAdminEmail,
   createTourAdmin,
+  deleteClientReservationsAdmin,
+  deleteReservationAdmin,
   deleteTourAdmin,
   fetchAdminsList,
   fetchAllInquiriesAdmin,
@@ -45,6 +47,7 @@ import {
   fetchPublicSiteConfig,
   fetchScheduledTripsAdmin,
   isRootAdminUser,
+  markReservationContactedAdmin,
   removeAdminEmail,
   ROOT_ADMIN_EMAIL,
   savePublicSiteConfigAdmin,
@@ -217,6 +220,23 @@ export function AdminDashboard({
   const [resEditStatus, setResEditStatus] = useState<ReservationStatus>('confirmed');
   const [resEditNotes, setResEditNotes] = useState('');
   const [savingRes, setSavingRes] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | {
+        kind: 'client';
+        name: string;
+        email: string;
+        bookingsCount: number;
+        paidTotalUsd: number;
+        reservationIds: string[];
+      }
+    | {
+        kind: 'reservation';
+        reservation: Reservation;
+        paidTotalUsd: number;
+      }
+    | null
+  >(null);
+  const [deletingRecord, setDeletingRecord] = useState(false);
 
   // Site editor state
   const [savingSite, setSavingSite] = useState(false);
@@ -300,6 +320,7 @@ export function AdminDashboard({
     const map = new Map<
       string,
       {
+        key: string;
         name: string;
         email: string;
         phone: string;
@@ -307,15 +328,17 @@ export function AdminDashboard({
         totalSpentUsd: number;
         lastTourTitle: string;
         lastTourDate: string;
+        reservationIds: string[];
       }
     >();
 
     for (const r of reservations) {
-      const key = r.customerEmail.trim().toLowerCase() || r.userId;
+      const key = r.customerEmail.trim().toLowerCase() || r.userId || r.id;
       const existing = map.get(key);
       const isPaid = r.status === 'paid' || r.status === 'confirmed';
       if (!existing) {
         map.set(key, {
+          key,
           name: r.customerName,
           email: r.customerEmail,
           phone: r.customerPhone,
@@ -323,9 +346,11 @@ export function AdminDashboard({
           totalSpentUsd: isPaid ? r.totalUsd : 0,
           lastTourTitle: r.tourTitle,
           lastTourDate: r.tourDate,
+          reservationIds: [r.id],
         });
       } else {
         existing.bookingsCount += 1;
+        existing.reservationIds.push(r.id);
         if (isPaid) {
           existing.totalSpentUsd += r.totalUsd;
         }
@@ -491,6 +516,63 @@ export function AdminDashboard({
       setErrorMsg(err instanceof Error ? err.message : 'No se pudo actualizar la reservación.');
     } finally {
       setSavingRes(false);
+    }
+  };
+
+  const handleMarkReservationContacted = async (reservation: Reservation) => {
+    if (reservation.whatsappContacted) return;
+    setReservations((prev) =>
+      prev.map((item) =>
+        item.id === reservation.id ? { ...item, whatsappContacted: true } : item,
+      ),
+    );
+    try {
+      await markReservationContactedAdmin(reservation.id, true);
+    } catch (err) {
+      setReservations((prev) =>
+        prev.map((item) =>
+          item.id === reservation.id ? { ...item, whatsappContacted: false } : item,
+        ),
+      );
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo guardar el estado de contacto en la base de datos.',
+      );
+    }
+  };
+
+  const handleConfirmDeleteTarget = async () => {
+    if (!deleteTarget) return;
+    setDeletingRecord(true);
+    setErrorMsg('');
+    setActionNotice('');
+    try {
+      if (deleteTarget.kind === 'client') {
+        await deleteClientReservationsAdmin(deleteTarget.reservationIds);
+        setActionNotice(
+          `Cliente ${deleteTarget.name} eliminado junto con ${deleteTarget.bookingsCount} ${
+            deleteTarget.bookingsCount === 1 ? 'reservación' : 'reservaciones'
+          } y $${deleteTarget.paidTotalUsd.toFixed(2)} USD descontados de los ingresos.`,
+        );
+      } else {
+        await deleteReservationAdmin(deleteTarget.reservation.id);
+        setActionNotice(
+          `Reservación ${deleteTarget.reservation.paymentReference} eliminada${
+            deleteTarget.paidTotalUsd > 0
+              ? ` ($${deleteTarget.paidTotalUsd.toFixed(2)} USD descontados de los ingresos)`
+              : ''
+          }.`,
+        );
+      }
+      setDeleteTarget(null);
+      await loadAdminData();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'No se pudo eliminar el registro seleccionado.',
+      );
+    } finally {
+      setDeletingRecord(false);
     }
   };
 
@@ -1133,11 +1215,26 @@ export function AdminDashboard({
                                         href={whatsappUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        title={`Contactar a ${r.customerName} por WhatsApp (${r.customerPhone})`}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0"
+                                        onClick={() => void handleMarkReservationContacted(r)}
+                                        title={
+                                          r.whatsappContacted
+                                            ? `Cliente ya contactado por WhatsApp (${r.customerPhone})`
+                                            : `Contactar a ${r.customerName} por WhatsApp (${r.customerPhone})`
+                                        }
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-white transition-colors whitespace-nowrap shrink-0 ${
+                                          r.whatsappContacted
+                                            ? 'bg-blue-600 hover:bg-blue-700'
+                                            : 'bg-emerald-700 hover:bg-emerald-800'
+                                        }`}
                                       >
-                                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                                        <span>CONTACTAR</span>
+                                        {r.whatsappContacted ? (
+                                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                        ) : (
+                                          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                                        )}
+                                        <span>
+                                          {r.whatsappContacted ? 'CONTACTADO' : 'CONTACTAR'}
+                                        </span>
                                       </a>
                                     ) : (
                                       <span
@@ -1158,6 +1255,24 @@ export function AdminDashboard({
                                       className="px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                       Actualizar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setDeleteTarget({
+                                          kind: 'reservation',
+                                          reservation: r,
+                                          paidTotalUsd:
+                                            r.status === 'paid' || r.status === 'confirmed'
+                                              ? r.totalUsd || 0
+                                              : 0,
+                                        })
+                                      }
+                                      title="Eliminar reservación y descontar pago"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-rose-200 rounded-lg text-rose-700 hover:bg-rose-50 whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Eliminar</span>
                                     </button>
                                   </div>
                                 </td>
@@ -1189,12 +1304,13 @@ export function AdminDashboard({
                             <th className="py-3 px-4">Correo</th>
                             <th className="py-3 px-4">Teléfono</th>
                             <th className="py-3 px-4 text-right">Reservas</th>
-                            <th className="py-3 px-4 text-right">Total Invertido</th>
+                            <th className="py-3 px-4 text-right">Total Pagado</th>
+                            <th className="py-3 px-4 text-right">Acciones</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200 text-sm">
                           {customerDirectory.map((c) => (
-                            <tr key={c.email} className="hover:bg-slate-50/70">
+                            <tr key={c.key} className="hover:bg-slate-50/70">
                               <td className="py-3 px-4 font-medium text-slate-900">{c.name}</td>
                               <td className="py-3 px-4 text-slate-600">{c.email}</td>
                               <td className="py-3 px-4 font-mono text-xs text-slate-600">
@@ -1205,6 +1321,25 @@ export function AdminDashboard({
                               </td>
                               <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 tabular-nums">
                                 ${c.totalSpentUsd.toFixed(2)}
+                              </td>
+                              <td className="py-3 px-4 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDeleteTarget({
+                                      kind: 'client',
+                                      name: c.name,
+                                      email: c.email,
+                                      bookingsCount: c.bookingsCount,
+                                      paidTotalUsd: c.totalSpentUsd,
+                                      reservationIds: c.reservationIds,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-rose-200 rounded-lg text-rose-700 hover:bg-rose-50 whitespace-nowrap shrink-0 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Eliminar cliente</span>
+                                </button>
                               </td>
                             </tr>
                           ))}
@@ -2293,6 +2428,100 @@ export function AdminDashboard({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Client / Reservation Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-confirm-title"
+        >
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-rose-700">
+                <Trash2 className="w-5 h-5 shrink-0" />
+                <h3 id="delete-confirm-title" className="text-lg font-semibold text-slate-900">
+                  {deleteTarget.kind === 'client'
+                    ? 'Eliminar cliente y sus pagos'
+                    : 'Eliminar reservación'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deletingRecord}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {deleteTarget.kind === 'client' ? (
+              <div className="space-y-3 text-sm text-slate-600">
+                <p>
+                  ¿Estás seguro de eliminar a <strong className="text-slate-900">{deleteTarget.name}</strong>{' '}
+                  ({deleteTarget.email})?
+                </p>
+                <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 text-xs space-y-1">
+                  <p>
+                    Se eliminarán{' '}
+                    <strong>
+                      {deleteTarget.bookingsCount}{' '}
+                      {deleteTarget.bookingsCount === 1 ? 'reservación' : 'reservaciones'}
+                    </strong>{' '}
+                    de este cliente.
+                  </p>
+                  <p>
+                    Se descontarán{' '}
+                    <strong className="font-mono">${deleteTarget.paidTotalUsd.toFixed(2)} USD</strong>{' '}
+                    de los ingresos totales, ingresos del día y Fondo General.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 text-sm text-slate-600">
+                <p>
+                  ¿Deseas eliminar la reservación{' '}
+                  <strong className="font-mono text-slate-900">
+                    {deleteTarget.reservation.paymentReference}
+                  </strong>{' '}
+                  de <strong className="text-slate-900">{deleteTarget.reservation.customerName}</strong>?
+                </p>
+                <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 text-xs space-y-1">
+                  <p>
+                    Ruta: <strong>{deleteTarget.reservation.tourTitle}</strong> (
+                    {deleteTarget.reservation.tourDate})
+                  </p>
+                  <p>
+                    Monto descontado de ingresos:{' '}
+                    <strong className="font-mono">${deleteTarget.paidTotalUsd.toFixed(2)} USD</strong>.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deletingRecord}
+                className="px-4 py-2 text-xs font-medium border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeleteTarget()}
+                disabled={deletingRecord}
+                className="px-4 py-2 text-xs font-semibold bg-rose-700 text-white rounded-lg hover:bg-rose-800 cursor-pointer disabled:opacity-50"
+              >
+                {deletingRecord ? 'Eliminando...' : 'Confirmar y eliminar'}
+              </button>
+            </div>
           </div>
         </div>
       )}

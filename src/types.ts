@@ -66,6 +66,7 @@ export interface Reservation {
   status: ReservationStatus;
   specialRequests: string;
   adminNotes: string;
+  whatsappContacted?: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

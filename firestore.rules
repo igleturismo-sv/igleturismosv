@@ -106,6 +106,7 @@ service cloud.firestore {
         'guests', 'unitPriceUsd', 'totalUsd',
         'paymentMethod', 'paymentReference', 'cardLast4',
         'status', 'specialRequests', 'adminNotes',
+        'whatsappContacted',
         'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.userId) &&
@@ -124,6 +125,7 @@ service cloud.firestore {
       data.status is string && data.status in ['pending', 'paid', 'confirmed', 'cancelled', 'refunded'] &&
       data.specialRequests is string && data.specialRequests.size() <= 500 &&
       data.adminNotes is string && data.adminNotes.size() <= 500 &&
+      (!('whatsappContacted' in data) || data.whatsappContacted is bool) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -271,6 +273,7 @@ service cloud.firestore {
         incoming().userId == request.auth.uid &&
         (incoming().status == 'paid' || (incoming().paymentMethod in ['transfer', 'cubo'] && incoming().status == 'pending')) &&
         incoming().adminNotes == '' &&
+        (!('whatsappContacted' in incoming()) || incoming().whatsappContacted == false) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/tours/$(incoming().tourId)) &&

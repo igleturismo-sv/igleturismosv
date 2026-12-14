@@ -263,6 +263,7 @@ export async function createReservation(params: {
       status,
       specialRequests: params.specialRequests.trim().slice(0, BLUEPRINT_LIMITS.specialRequestsMax),
       adminNotes: '',
+      whatsappContacted: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -335,6 +336,51 @@ export async function updateReservationAdmin(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function markReservationContactedAdmin(
+  reservationId: string,
+  whatsappContacted = true,
+): Promise<void> {
+  const cleanId = sanitizeId(reservationId);
+  const path = `reservations/${cleanId}`;
+  try {
+    await updateDoc(doc(db, 'reservations', cleanId), {
+      whatsappContacted: Boolean(whatsappContacted),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteReservationAdmin(reservationId: string): Promise<void> {
+  const cleanId = sanitizeId(reservationId);
+  const path = `reservations/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'reservations', cleanId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteClientReservationsAdmin(reservationIds: string[]): Promise<void> {
+  const uniqueIds = Array.from(new Set(reservationIds.map((id) => sanitizeId(id)).filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  const path = 'reservations';
+  try {
+    for (let i = 0; i < uniqueIds.length; i += 450) {
+      const chunk = uniqueIds.slice(i, i + 450);
+      const batch = writeBatch(db);
+      for (const id of chunk) {
+        batch.delete(doc(db, 'reservations', id));
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
