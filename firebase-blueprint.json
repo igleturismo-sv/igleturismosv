@@ -1,0 +1,227 @@
+{
+  "entities": {
+    "Tour": {
+      "title": "Tour",
+      "description": "Ruta turística en el interior de El Salvador ofrecida por Igle Turismo.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "subtitle": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "region": {
+          "type": "string",
+          "enum": ["Occidente", "Zona Central", "Zona Paracentral", "Oriente", "Zona Norte"],
+          "maxLength": 40
+        },
+        "department": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "category": {
+          "type": "string",
+          "enum": ["Volcanes y Lagos", "Pueblos y Café", "Cultura e Historia", "Montaña y Clima Fresco", "Cascadas y Aventura", "Ecoturismo"],
+          "maxLength": 50
+        },
+        "description": { "type": "string", "minLength": 20, "maxLength": 1500 },
+        "duration": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "departurePoint": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "priceUsd": { "type": "number" },
+        "maxCapacity": { "type": "integer" },
+        "spotsAvailable": { "type": "integer" },
+        "nextDepartureDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "difficulty": { "type": "string", "enum": ["Fácil", "Moderada", "Exigente"], "maxLength": 20 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "highlights": { "type": "array" },
+        "includes": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "subtitle", "region", "department", "category",
+        "description", "duration", "departurePoint", "priceUsd",
+        "maxCapacity", "spotsAvailable", "nextDepartureDate", "difficulty",
+        "imageUrl", "highlights", "includes", "isActive", "featured",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Reservation": {
+      "title": "Reservation",
+      "description": "Reservación pagada en línea para un tour en El Salvador.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tourId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tourTitle": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "tourDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "customerEmail": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 7, "maxLength": 25 },
+        "guests": { "type": "integer" },
+        "unitPriceUsd": { "type": "number" },
+        "totalUsd": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["card", "transfer", "qr_pago", "cubo"], "maxLength": 20 },
+        "paymentReference": { "type": "string", "minLength": 6, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardLast4": { "type": "string", "maxLength": 4 },
+        "status": { "type": "string", "enum": ["pending", "paid", "confirmed", "cancelled", "refunded"], "maxLength": 20 },
+        "specialRequests": { "type": "string", "maxLength": 500 },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "tourId", "tourTitle", "tourDate",
+        "customerName", "customerEmail", "customerPhone",
+        "guests", "unitPriceUsd", "totalUsd",
+        "paymentMethod", "paymentReference", "cardLast4",
+        "status", "specialRequests", "adminNotes",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil privado de usuario registrado.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "role": { "type": "string", "enum": ["customer", "admin"], "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "phone", "role", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Correo autorizado para acceso administrativo, gestionado exclusivamente por igleturismo@gmail.com.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "grantedBy": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedBy", "createdAt"]
+    },
+    "GroupInquiry": {
+      "title": "GroupInquiry",
+      "description": "Solicitud de excursión privada o grupal.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contactName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "contactEmail": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "contactPhone": { "type": "string", "minLength": 7, "maxLength": 25 },
+        "preferredRoute": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "groupSize": { "type": "integer" },
+        "preferredDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 800 },
+        "status": { "type": "string", "enum": ["new", "contacted", "closed"], "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "contactName", "contactEmail", "contactPhone",
+        "preferredRoute", "groupSize", "preferredDate", "message",
+        "status", "createdAt", "updatedAt"
+      ]
+    },
+    "ScheduledTrip": {
+      "title": "ScheduledTrip",
+      "description": "Salida programada en la Agenda mensual del panel de administración.",
+      "type": "object",
+      "properties": {
+        "tourId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tourTitle": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "departureTime": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "departurePoint": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "capacity": { "type": "integer" },
+        "status": { "type": "string", "enum": ["scheduled", "confirmed", "completed", "cancelled"], "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tourId", "tourTitle", "date", "departureTime", "departurePoint",
+        "capacity", "status", "notes", "isPublic", "createdAt", "updatedAt"
+      ]
+    },
+    "FundConfig": {
+      "title": "FundConfig",
+      "description": "Configuración de porcentajes de distribución del Fondo General.",
+      "type": "object",
+      "properties": {
+        "transportPct": { "type": "number" },
+        "viaticosPct": { "type": "number" },
+        "danielAnayaPct": { "type": "number" },
+        "kevinHernandezPct": { "type": "number" },
+        "ahorroGeneralPct": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "transportPct", "viaticosPct", "danielAnayaPct",
+        "kevinHernandezPct", "ahorroGeneralPct", "updatedAt"
+      ]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Contenido editable de la web pública para visitantes.",
+      "type": "object",
+      "properties": {
+        "heroKicker": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "heroTitle": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "heroSubtitle": { "type": "string", "minLength": 10, "maxLength": 320 },
+        "heroCtaLabel": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "heroImageUrl": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "themeId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-z0-9_]+$" },
+        "announcementEnabled": { "type": "boolean" },
+        "announcementText": { "type": "string", "maxLength": 200 },
+        "contactPhone": { "type": "string", "maxLength": 30 },
+        "contactEmail": { "type": "string", "maxLength": 120 },
+        "youtubeUrl": { "type": "string", "maxLength": 240 },
+        "facebookUrl": { "type": "string", "maxLength": 240 },
+        "footerTagline": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "heroKicker", "heroTitle", "heroSubtitle", "heroCtaLabel", "heroImageUrl",
+        "themeId", "announcementEnabled", "announcementText", "contactPhone", "contactEmail",
+        "youtubeUrl", "facebookUrl", "footerTagline", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/tours/{tourId}": {
+      "schema": { "$ref": "#/entities/Tour" },
+      "description": "Catálogo público de rutas turísticas administrado exclusivamente por administradores."
+    },
+    "/reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/Reservation" },
+      "description": "Reservaciones y comprobantes de pago en línea por usuario."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfiles privados de clientes registrados."
+    },
+    "/admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Correos electrónicos autorizados para acceso al panel administrativo."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/GroupInquiry" },
+      "description": "Solicitudes de cotización para excursiones privadas o grupos."
+    },
+    "/scheduledTrips/{tripId}": {
+      "schema": { "$ref": "#/entities/ScheduledTrip" },
+      "description": "Salidas programadas en el calendario mensual de la Agenda."
+    },
+    "/fundConfig/{configId}": {
+      "schema": { "$ref": "#/entities/FundConfig" },
+      "description": "Distribución porcentual del Fondo General."
+    },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Configuración y textos editables de la página web pública."
+    }
+  }
+}

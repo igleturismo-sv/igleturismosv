@@ -1,0 +1,6 @@
+{
+  "name": "Igle Turismo — Rutas Turísticas en El Salvador",
+  "description": "Plataforma de turismo para explorar el interior de El Salvador, reservar excursiones, pagar en línea de forma segura y administrar rutas turísticas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

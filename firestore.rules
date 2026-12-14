@@ -1,0 +1,403 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(emailId) {
+      return emailId is string &&
+        emailId.size() >= 5 &&
+        emailId.size() <= 120 &&
+        emailId.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isRootAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'igleturismo@gmail.com';
+    }
+
+    function isAdmin() {
+      return isRootAdmin() || (
+        isVerifiedUser() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidTour(data) {
+      return data.keys().hasAll([
+        'title', 'subtitle', 'region', 'department', 'category',
+        'description', 'duration', 'departurePoint', 'priceUsd',
+        'maxCapacity', 'spotsAvailable', 'nextDepartureDate', 'difficulty',
+        'imageUrl', 'highlights', 'includes', 'isActive', 'featured',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'subtitle', 'region', 'department', 'category',
+        'description', 'duration', 'departurePoint', 'priceUsd',
+        'maxCapacity', 'spotsAvailable', 'nextDepartureDate', 'difficulty',
+        'imageUrl', 'highlights', 'includes', 'isActive', 'featured',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+      data.subtitle is string && data.subtitle.size() >= 3 && data.subtitle.size() <= 180 &&
+      data.region is string && data.region in ['Occidente', 'Zona Central', 'Zona Paracentral', 'Oriente', 'Zona Norte'] &&
+      data.department is string && data.department.size() >= 2 && data.department.size() <= 60 &&
+      data.category is string && data.category in [
+        'Volcanes y Lagos', 'Pueblos y Café', 'Cultura e Historia',
+        'Montaña y Clima Fresco', 'Cascadas y Aventura', 'Ecoturismo'
+      ] &&
+      data.description is string && data.description.size() >= 20 && data.description.size() <= 1500 &&
+      data.duration is string && data.duration.size() >= 2 && data.duration.size() <= 60 &&
+      data.departurePoint is string && data.departurePoint.size() >= 3 && data.departurePoint.size() <= 140 &&
+      (data.priceUsd is int || data.priceUsd is float) && data.priceUsd >= 1 && data.priceUsd <= 5000 &&
+      data.maxCapacity is int && data.maxCapacity >= 1 && data.maxCapacity <= 100 &&
+      data.spotsAvailable is int && data.spotsAvailable >= 0 && data.spotsAvailable <= data.maxCapacity &&
+      data.nextDepartureDate is string && data.nextDepartureDate.size() == 10 && data.nextDepartureDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.difficulty is string && data.difficulty in ['Fácil', 'Moderada', 'Exigente'] &&
+      data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 300 &&
+      data.highlights is list && data.highlights.size() >= 1 && data.highlights.size() <= 8 &&
+      data.highlights[0] is string && data.highlights[0].size() <= 100 &&
+      data.includes is list && data.includes.size() >= 1 && data.includes.size() <= 10 &&
+      data.includes[0] is string && data.includes[0].size() <= 100 &&
+      data.isActive is bool &&
+      data.featured is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidReservation(data) {
+      return data.keys().hasAll([
+        'userId', 'tourId', 'tourTitle', 'tourDate',
+        'customerName', 'customerEmail', 'customerPhone',
+        'guests', 'unitPriceUsd', 'totalUsd',
+        'paymentMethod', 'paymentReference', 'cardLast4',
+        'status', 'specialRequests', 'adminNotes',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'tourId', 'tourTitle', 'tourDate',
+        'customerName', 'customerEmail', 'customerPhone',
+        'guests', 'unitPriceUsd', 'totalUsd',
+        'paymentMethod', 'paymentReference', 'cardLast4',
+        'status', 'specialRequests', 'adminNotes',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      isValidId(data.tourId) &&
+      data.tourTitle is string && data.tourTitle.size() >= 3 && data.tourTitle.size() <= 120 &&
+      data.tourDate is string && data.tourDate.size() == 10 && data.tourDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+      data.customerEmail is string && data.customerEmail.size() >= 5 && data.customerEmail.size() <= 120 &&
+      data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 25 &&
+      data.guests is int && data.guests >= 1 && data.guests <= 20 &&
+      (data.unitPriceUsd is int || data.unitPriceUsd is float) && data.unitPriceUsd >= 1 && data.unitPriceUsd <= 5000 &&
+      (data.totalUsd is int || data.totalUsd is float) && data.totalUsd >= 1 && data.totalUsd <= 100000 &&
+      data.paymentMethod is string && data.paymentMethod in ['card', 'transfer', 'qr_pago', 'cubo'] &&
+      data.paymentReference is string && data.paymentReference.size() >= 6 && data.paymentReference.size() <= 64 && data.paymentReference.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.cardLast4 is string && data.cardLast4.size() <= 4 &&
+      data.status is string && data.status in ['pending', 'paid', 'confirmed', 'cancelled', 'refunded'] &&
+      data.specialRequests is string && data.specialRequests.size() <= 500 &&
+      data.adminNotes is string && data.adminNotes.size() <= 500 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'phone', 'role', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'role', 'createdAt', 'updatedAt']) &&
+      isValidId(data.uid) &&
+      data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100 &&
+      data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+      data.phone is string && data.phone.size() <= 25 &&
+      data.role is string && data.role in ['customer', 'admin'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email', 'grantedBy', 'createdAt']) &&
+      data.keys().hasOnly(['email', 'grantedBy', 'createdAt']) &&
+      isValidEmailId(data.email) &&
+      data.grantedBy is string && data.grantedBy.size() >= 5 && data.grantedBy.size() <= 120 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidGroupInquiry(data) {
+      return data.keys().hasAll([
+        'userId', 'contactName', 'contactEmail', 'contactPhone',
+        'preferredRoute', 'groupSize', 'preferredDate', 'message',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'contactName', 'contactEmail', 'contactPhone',
+        'preferredRoute', 'groupSize', 'preferredDate', 'message',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.contactName is string && data.contactName.size() >= 2 && data.contactName.size() <= 100 &&
+      data.contactEmail is string && data.contactEmail.size() >= 5 && data.contactEmail.size() <= 120 &&
+      data.contactPhone is string && data.contactPhone.size() >= 7 && data.contactPhone.size() <= 25 &&
+      data.preferredRoute is string && data.preferredRoute.size() >= 2 && data.preferredRoute.size() <= 120 &&
+      data.groupSize is int && data.groupSize >= 2 && data.groupSize <= 200 &&
+      data.preferredDate is string && data.preferredDate.size() == 10 && data.preferredDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.message is string && data.message.size() >= 5 && data.message.size() <= 800 &&
+      data.status is string && data.status in ['new', 'contacted', 'closed'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidScheduledTrip(data) {
+      return data.keys().hasAll([
+        'tourId', 'tourTitle', 'date', 'departureTime', 'departurePoint',
+        'capacity', 'status', 'notes', 'isPublic', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'tourId', 'tourTitle', 'date', 'departureTime', 'departurePoint',
+        'capacity', 'status', 'notes', 'isPublic', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.tourId) &&
+      data.tourTitle is string && data.tourTitle.size() >= 3 && data.tourTitle.size() <= 120 &&
+      data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.departureTime is string && data.departureTime.size() >= 3 && data.departureTime.size() <= 20 &&
+      data.departurePoint is string && data.departurePoint.size() >= 3 && data.departurePoint.size() <= 140 &&
+      data.capacity is int && data.capacity >= 1 && data.capacity <= 200 &&
+      data.status is string && data.status in ['scheduled', 'confirmed', 'completed', 'cancelled'] &&
+      data.notes is string && data.notes.size() <= 400 &&
+      data.isPublic is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isPct(n) {
+      return (n is int || n is float) && n >= 0 && n <= 100;
+    }
+
+    function isValidFundConfig(data) {
+      return data.keys().hasAll([
+        'transportPct', 'viaticosPct', 'danielAnayaPct',
+        'kevinHernandezPct', 'ahorroGeneralPct', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'transportPct', 'viaticosPct', 'danielAnayaPct',
+        'kevinHernandezPct', 'ahorroGeneralPct', 'updatedAt'
+      ]) &&
+      isPct(data.transportPct) &&
+      isPct(data.viaticosPct) &&
+      isPct(data.danielAnayaPct) &&
+      isPct(data.kevinHernandezPct) &&
+      isPct(data.ahorroGeneralPct) &&
+      (data.transportPct + data.viaticosPct + data.danielAnayaPct + data.kevinHernandezPct + data.ahorroGeneralPct) >= 99.9 &&
+      (data.transportPct + data.viaticosPct + data.danielAnayaPct + data.kevinHernandezPct + data.ahorroGeneralPct) <= 100.1 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+        'heroKicker', 'heroTitle', 'heroSubtitle', 'heroCtaLabel', 'heroImageUrl',
+        'themeId', 'announcementEnabled', 'announcementText', 'contactPhone', 'contactEmail',
+        'youtubeUrl', 'facebookUrl', 'footerTagline', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'heroKicker', 'heroTitle', 'heroSubtitle', 'heroCtaLabel', 'heroImageUrl',
+        'themeId', 'announcementEnabled', 'announcementText', 'contactPhone', 'contactEmail',
+        'youtubeUrl', 'facebookUrl', 'footerTagline', 'updatedAt'
+      ]) &&
+      data.heroKicker is string && data.heroKicker.size() >= 3 && data.heroKicker.size() <= 100 &&
+      data.heroTitle is string && data.heroTitle.size() >= 5 && data.heroTitle.size() <= 160 &&
+      data.heroSubtitle is string && data.heroSubtitle.size() >= 10 && data.heroSubtitle.size() <= 320 &&
+      data.heroCtaLabel is string && data.heroCtaLabel.size() >= 2 && data.heroCtaLabel.size() <= 50 &&
+      data.heroImageUrl is string && data.heroImageUrl.size() >= 1 && data.heroImageUrl.size() <= 300 &&
+      data.themeId is string && data.themeId.size() >= 2 && data.themeId.size() <= 40 && data.themeId.matches('^[a-z0-9_]+$') &&
+      data.announcementEnabled is bool &&
+      data.announcementText is string && data.announcementText.size() <= 200 &&
+      data.contactPhone is string && data.contactPhone.size() <= 30 &&
+      data.contactEmail is string && data.contactEmail.size() <= 120 &&
+      data.youtubeUrl is string && data.youtubeUrl.size() <= 240 &&
+      data.facebookUrl is string && data.facebookUrl.size() <= 240 &&
+      data.footerTagline is string && data.footerTagline.size() <= 160 &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Collection Match Blocks ---
+
+    match /tours/{tourId} {
+      allow get: if isValidId(tourId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(tourId) &&
+        isValidTour(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(tourId) &&
+        isValidTour(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(tourId);
+    }
+
+    match /reservations/{reservationId} {
+      allow get: if isSignedIn() && isValidId(reservationId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(reservationId) &&
+        isValidReservation(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        (incoming().status == 'paid' || (incoming().paymentMethod in ['transfer', 'cubo'] && incoming().status == 'pending')) &&
+        incoming().adminNotes == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/tours/$(incoming().tourId)) &&
+        get(/databases/$(database)/documents/tours/$(incoming().tourId)).data.isActive == true &&
+        incoming().unitPriceUsd == get(/databases/$(database)/documents/tours/$(incoming().tourId)).data.priceUsd &&
+        incoming().totalUsd >= incoming().unitPriceUsd * incoming().guests - 0.01;
+      allow update: if isVerifiedUser() &&
+        isValidId(reservationId) &&
+        isValidReservation(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().tourId == existing().tourId &&
+        incoming().tourTitle == existing().tourTitle &&
+        incoming().tourDate == existing().tourDate &&
+        incoming().unitPriceUsd == existing().unitPriceUsd &&
+        incoming().totalUsd == existing().totalUsd &&
+        incoming().paymentReference == existing().paymentReference &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status in ['pending', 'paid', 'confirmed'] &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(reservationId);
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'customer' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            userId == request.auth.uid &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Admins: keyed by lowercase email. ONLY igleturismo@gmail.com (isRootAdmin) can grant or revoke admin emails.
+    match /admins/{adminEmail} {
+      allow get: if isVerifiedUser() && isValidEmailId(adminEmail) && (
+        adminEmail == request.auth.token.email.lower() || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isRootAdmin() &&
+        isValidEmailId(adminEmail) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().email == adminEmail &&
+        incoming().grantedBy == request.auth.token.email.lower() &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isRootAdmin() && isValidEmailId(adminEmail);
+    }
+
+    match /inquiries/{inquiryId} {
+      allow get: if isSignedIn() && isValidId(inquiryId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(inquiryId) &&
+        isValidGroupInquiry(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(inquiryId) &&
+        isValidGroupInquiry(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    // Agenda mensual de viajes turísticos programados
+    match /scheduledTrips/{tripId} {
+      allow get: if isValidId(tripId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(tripId) &&
+        isValidScheduledTrip(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(tripId) &&
+        isValidScheduledTrip(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(tripId);
+    }
+
+    // Fondo general: distribución porcentual (estrictamente solo administradores)
+    match /fundConfig/{configId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidId(configId) &&
+        isValidFundConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Configuración editable de la web pública
+    match /siteConfig/{configId} {
+      allow get: if configId == 'public' || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        configId == 'public' &&
+        isValidSiteConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}
